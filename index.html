@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MelbPark Live - Melbourne On-Street Parking Tracker</title>
+    <meta name="description" content="Real-time map and statistics for available on-street parking spots in Melbourne, sourced from Victorian Government open data.">
+    
+    <!-- Google Fonts - Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Leaflet Map CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    
+    <!-- Custom Style Sheet -->
+    <link rel="stylesheet" href="style.css?v=2.0">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Dashboard -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fa-solid fa-square-p"></i>
+                    <span>MelbPark <span>Live</span></span>
+                </div>
+                <p class="tagline">Melbourne On-Street Parking Tracker</p>
+            </div>
+
+            <!-- Sync & Refresh Status -->
+            <div class="sync-banner">
+                <div class="sync-info">
+                    <span class="status-dot green pulse" id="sync-dot"></span>
+                    <span id="sync-text">Loading parking sensor data...</span>
+                </div>
+                <div class="sync-actions">
+                    <button id="refresh-btn" title="Refresh Live Data" class="btn-icon">
+                        <i class="fa-solid fa-arrows-rotate" id="refresh-icon"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Auto Refresh Toggle -->
+            <div class="auto-refresh-wrapper">
+                <label class="switch-label" for="auto-refresh-toggle">
+                    <span>Auto-refresh (60s)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="auto-refresh-toggle" checked>
+                        <span class="slider round"></span>
+                    </label>
+                </label>
+            </div>
+
+            <!-- Summary Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card total">
+                    <div class="stat-icon"><i class="fa-solid fa-calculator"></i></div>
+                    <div class="stat-content">
+                        <span class="stat-value" id="stats-total">-</span>
+                        <span class="stat-label">Total Bays</span>
+                    </div>
+                </div>
+                <div class="stat-card vacant">
+                    <div class="stat-icon"><i class="fa-solid fa-circle-check"></i></div>
+                    <div class="stat-content">
+                        <span class="stat-value" id="stats-vacant">-</span>
+                        <span class="stat-label">Available</span>
+                    </div>
+                </div>
+                <div class="stat-card occupied">
+                    <div class="stat-icon"><i class="fa-solid fa-circle-xmark"></i></div>
+                    <div class="stat-content">
+                        <span class="stat-value" id="stats-occupied">-</span>
+                        <span class="stat-label">Occupied</span>
+                    </div>
+                </div>
+                <div class="stat-card rate">
+                    <div class="stat-icon"><i class="fa-solid fa-percent"></i></div>
+                    <div class="stat-content">
+                        <span class="stat-value" id="stats-rate">-</span>
+                        <span class="stat-label">Vacancy Rate</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search and Filter Panel -->
+            <div class="control-panel">
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="search-input" placeholder="Search by Kerbside ID or Zone...">
+                    <button id="clear-search-btn" class="clear-btn" style="display: none;"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
+                <div class="filter-group">
+                    <button class="filter-btn active" data-filter="all">All</button>
+                    <button class="filter-btn" data-filter="vacant">Available</button>
+                    <button class="filter-btn" data-filter="occupied">Occupied</button>
+                </div>
+            </div>
+
+            <!-- Parking Spots List -->
+            <div class="spots-list-wrapper">
+                <div class="list-header">
+                    <h3>Parking Bay Directory</h3>
+                    <span class="list-count" id="list-count">Showing 0 bays</span>
+                </div>
+                <div class="spots-list" id="spots-list">
+                    <div class="loading-placeholder">
+                        <i class="fa-solid fa-circle-notch fa-spin"></i>
+                        <p>Fetching active bays...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <footer class="sidebar-footer">
+                <p>Data source: <a href="https://data.melbourne.vic.gov.au" target="_blank">City of Melbourne Open Data</a></p>
+            </footer>
+        </aside>
+
+        <!-- Toggle Sidebar Button (Mobile) -->
+        <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Toggle Sidebar">
+            <i class="fa-solid fa-bars"></i>
+        </button>
+
+        <!-- Map Container -->
+        <main class="map-container" id="map"></main>
+
+        <!-- Spot Detail Panel (Appears when a spot is clicked, overlays map on mobile) -->
+        <div class="detail-panel" id="detail-panel">
+            <button class="close-detail-btn" id="close-detail-btn">&times;</button>
+            <div class="detail-header">
+                <div class="detail-title-row">
+                    <h2 id="detail-id">Bay #----</h2>
+                    <span class="status-badge" id="detail-status-badge">Unknown</span>
+                </div>
+                <p class="detail-subtitle" id="detail-zone">Zone ----</p>
+            </div>
+            <div class="detail-body">
+                <div class="detail-info-row">
+                    <div class="info-item">
+                        <span class="info-label">Status Duration</span>
+                        <span class="info-value" id="detail-duration">--</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Last Updated</span>
+                        <span class="info-value" id="detail-updated">--</span>
+                    </div>
+                </div>
+                <div class="detail-info-row">
+                    <div class="info-item full">
+                        <span class="info-label">Coordinates</span>
+                        <span class="info-value" id="detail-coords">--</span>
+                    </div>
+                </div>
+                <div class="detail-actions">
+                    <a href="#" target="_blank" id="detail-nav-btn" class="btn btn-primary">
+                        <i class="fa-solid fa-location-arrow"></i> Navigate in Google Maps
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet Map JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Custom Application JS -->
+    <script src="app.js?v=2.0"></script>
+</body>
+</html>
